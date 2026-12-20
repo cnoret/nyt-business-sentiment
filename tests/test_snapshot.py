@@ -47,6 +47,7 @@ def test_update_snapshot_is_incremental(tmp_path, fake_classifier):
     articles = load_articles(tmp_path)
     assert articles["article_id"].is_unique
     assert "text" not in articles.columns
+    assert "abstract" not in articles.columns  # NYT article text is never published
     forecast = pd.read_parquet(tmp_path / "forecast.parquet")
     assert forecast["is_forecast"].sum() == 7
     saved = json.loads((tmp_path / "metadata.json").read_text())
@@ -56,3 +57,8 @@ def test_update_snapshot_is_incremental(tmp_path, fake_classifier):
 def test_recent_months_includes_current_month():
     today = pd.Timestamp("2026-03-15", tz="UTC")
     assert recent_months(3, today) == [(2026, 1), (2026, 2), (2026, 3)]
+
+
+def test_recent_months_until_a_given_month():
+    assert recent_months(3, until="2026-11") == [(2026, 9), (2026, 10), (2026, 11)]
+    assert recent_months(2, until="2026-01") == [(2025, 12), (2026, 1)]

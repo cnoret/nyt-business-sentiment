@@ -6,7 +6,7 @@
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![Transformers](https://img.shields.io/badge/Hugging%20Face-Transformers-FFD21E?logo=huggingface&logoColor=black)
 ![Airflow](https://img.shields.io/badge/Apache%20Airflow-3.3-017CEE?logo=apacheairflow&logoColor=white)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
 **An end-to-end MLOps pipeline that scores every NYT business article with a DistilBERT sentiment model and forecasts a daily sentiment index 30 days ahead: negative articles outnumber positive ones about 4 to 1, for an average index of −0.07.**
 
@@ -127,5 +127,5 @@ tests/               unit, integration and app tests
 
 ## License and data
 
-- **Code:** released under the [MIT License](LICENSE).
+- **Code:** released under the [MITNC-1.0 License (MIT + No Claude)](LICENSE).
 - **Data:** headlines, abstracts and links come from the [NYT Archive API](https://developer.nytimes.com/docs/archive-product/1/overview) and remain the property of The New York Times.

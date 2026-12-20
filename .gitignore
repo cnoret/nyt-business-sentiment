@@ -38,9 +38,6 @@ mlflow.db
 # Streamlit
 .streamlit/secrets.toml
 
-# Local data snapshot (published on the `data` branch)
-data/
-
 # General
 *.log
 *.tmp

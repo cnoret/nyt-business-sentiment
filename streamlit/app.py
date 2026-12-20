@@ -15,7 +15,7 @@ LABELS = ["Very Negative", "Negative", "Neutral", "Positive", "Very Positive"]
 st.set_page_config(page_title="NYT Business Sentiment", page_icon="📰", layout="wide")
 
 
-@st.cache_data(ttl=3600, show_spinner="Loading data…")
+@st.cache_data(show_spinner="Loading data…")
 def get_data():
     return load_dashboard()
 
@@ -128,6 +128,12 @@ def main() -> None:
         "Daily sentiment of New York Times business coverage, scored with a multilingual "
         "DistilBERT model and forecast 30 days ahead with Prophet."
     )
+    st.info(
+        "The New York Times is shutting down its public APIs (access ends in January "
+        "2027), so this app shows a frozen snapshot of the last collection and is no "
+        "longer updated.",
+        icon="🗄️",
+    )
 
     try:
         board = get_data()
@@ -139,7 +145,7 @@ def main() -> None:
     updated = pd.to_datetime(meta.get("updated_at")) if meta.get("updated_at") else None
     st.markdown(
         f"**{len(articles):,} articles** · {meta.get('first_day')} → {meta.get('last_day')}"
-        + (f" · updated {updated:%b %d, %Y}" if updated is not None else "")
+        + (f" · collected {updated:%b %d, %Y}" if updated is not None else "")
         + f" · source: {board.source}"
     )
 
@@ -179,14 +185,14 @@ def main() -> None:
         max_value=last.date(),
     )
     labels = mid.multiselect("Sentiment", LABELS, default=LABELS)
-    query = right.text_input("Keyword in headline or abstract")
+    query = right.text_input("Keyword in headline")
 
     view = articles.loc[
         articles["pub_date"].dt.date.between(start, end) & articles["label"].isin(labels)
     ]
     if query:
-        text = view["headline"].fillna("") + " " + view["abstract"].fillna("")
-        view = view.loc[text.str.contains(query, case=False, regex=False)]
+        headlines = view["headline"].fillna("")
+        view = view.loc[headlines.str.contains(query, case=False, regex=False)]
     st.dataframe(
         view.sort_values("pub_date", ascending=False)[
             ["pub_date", "headline", "label", "confidence", "web_url"]
@@ -210,16 +216,17 @@ def main() -> None:
             """
 - **Ingestion**: the NYT Archive API returns every article of a month; business
   sections are kept.
-- **Sentiment**: `tabularisai/multilingual-sentiment-analysis` labels each
-  headline + abstract on a five-point scale, mapped to −1, −0.5, 0, +0.5, +1.
+- **Sentiment**: `tabularisai/multilingual-sentiment-analysis` labelled each
+  headline + abstract at collection time on a five-point scale, mapped to
+  −1, −0.5, 0, +0.5, +1. Only headlines and links are kept in the snapshot.
 - **Index**: the daily index is the mean polarity of the day's articles.
 - **Forecast**: Prophet with weekly seasonality, 30 days ahead, 80% interval.
 - **Orchestration**: Airflow in the local stack; a weekly GitHub Actions job
-  refreshes this public snapshot.
+  refreshed this public snapshot until the NYT closed its APIs.
 """
         )
     st.caption(
-        "Data: The New York Times Archive API · "
+        "Data: The New York Times Archive API (closed by the NYT) · "
         "[Source code](https://github.com/cnoret/nyt-business-sentiment)"
     )
 

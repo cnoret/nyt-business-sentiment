@@ -1,18 +1,25 @@
-name: Refresh data
+name: Refresh data (legacy)
 
-# Weekly batch job that replaces Airflow for the public demo: fetch the latest
-# NYT business articles, score the new ones, re-fit the forecast and publish
-# the Parquet snapshot on the `data` branch, which the Streamlit app reads.
+# Legacy batch job, kept for reference. It used to run every Monday to fetch
+# the latest NYT business articles, score the new ones, re-fit the forecast and
+# publish the Parquet snapshot read by the Streamlit app.
+#
+# The New York Times is shutting down its public APIs (API keys stop working
+# from January 2027), so the weekly schedule is off and the snapshot in `data/`
+# is frozen. The job can still be started by hand: it commits the refreshed
+# snapshot to the branch it runs on (never `main`, which requires a pull request).
 
 on:
-  schedule:
-    - cron: "17 5 * * 1" # Mondays 05:17 UTC
   workflow_dispatch:
     inputs:
       months:
-        description: "Months to (re)fetch (use 12 for the initial backfill)"
+        description: "Months to (re)fetch"
         default: "2"
         required: true
+      until:
+        description: "Last month to fetch, as YYYY-MM (empty for the current month)"
+        default: ""
+        required: false
 
 permissions:
   contents: write
@@ -23,22 +30,13 @@ concurrency:
 
 jobs:
   refresh:
+    if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
       NYT_API_KEY: ${{ secrets.NYT_API_KEY }}
     steps:
       - uses: actions/checkout@v7
-
-      - name: Check out the data branch
-        run: |
-          if git ls-remote --exit-code --heads origin data >/dev/null; then
-            git fetch --depth 1 origin data
-            git worktree add publish origin/data
-            git -C publish switch -c data
-          else
-            git worktree add --orphan -b data publish
-          fi
 
       - uses: actions/setup-python@v7
         with:
@@ -58,10 +56,12 @@ jobs:
           pip install -e ".[ml]"
 
       - name: Update the snapshot
-        run: nyt-sentiment snapshot --months "${{ inputs.months || '2' }}" --data-dir publish/data
+        env:
+          MONTHS: ${{ inputs.months }}
+          UNTIL: ${{ inputs.until }}
+        run: nyt-sentiment snapshot --months "$MONTHS" ${UNTIL:+--until "$UNTIL"} --data-dir data
 
-      - name: Publish to the data branch
-        working-directory: publish
+      - name: Commit the snapshot
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898281+github-actions[bot]@users.noreply.github.com"
@@ -71,4 +71,4 @@ jobs:
             exit 0
           fi
           git commit -m "Refresh data snapshot ($(jq -r .last_day data/metadata.json))"
-          git push origin data
+          git push origin "HEAD:${GITHUB_REF_NAME}"

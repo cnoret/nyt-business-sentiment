@@ -56,3 +56,13 @@ def test_dashboard_shows_error_without_data(monkeypatch, tmp_path):
     monkeypatch.setenv("DATA_URL", "http://127.0.0.1:9/unreachable")
     app = AppTest.from_file(str(APP), default_timeout=60).run()
     assert app.error and "Could not load the data" in app.error[0].value
+
+
+def test_dashboard_reads_the_frozen_snapshot_offline(monkeypatch):
+    """With no setting at all, the app reads the snapshot committed in data/."""
+    for name in ("DATABASE_URL", "DATA_URL", "DATA_DIR"):
+        monkeypatch.delenv(name, raising=False)
+    app = AppTest.from_file(str(APP), default_timeout=60).run()
+    assert not app.exception
+    assert "source: frozen snapshot" in app.markdown[0].value
+    assert app.text_input[0].label == "Keyword in headline"

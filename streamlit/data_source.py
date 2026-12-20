@@ -2,10 +2,10 @@
 
 1. ``DATABASE_URL``: PostgreSQL tables written by the Airflow pipeline
    (local docker compose stack);
-2. ``DATA_URL``: base URL of a published Parquet snapshot (the public app
-   reads the ``data`` branch of the repository);
-3. ``DATA_DIR``: a local folder holding the same snapshot (default ``data``);
-4. otherwise the snapshot published on the repository's ``data`` branch.
+2. ``DATA_URL``: base URL of a Parquet snapshot served over HTTP;
+3. ``DATA_DIR``: a local folder holding the snapshot, by default the frozen
+   snapshot committed in the repository's ``data`` folder. The public app
+   uses it and needs no network access.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from nyt_sentiment.forecast import daily_sentiment  # noqa: E402
 
-DEFAULT_DATA_URL = "https://raw.githubusercontent.com/cnoret/nyt-business-sentiment/data/data"
+DEFAULT_DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
 
 @dataclass
@@ -75,7 +75,7 @@ def _from_dir(path: Path) -> Dashboard:
         pd.read_parquet(path / "daily.parquet"),
         pd.read_parquet(path / "forecast.parquet"),
         json.loads((path / "metadata.json").read_text()),
-        "local snapshot",
+        "frozen snapshot",
     )
 
 
@@ -84,10 +84,8 @@ def load_dashboard() -> Dashboard:
         board = _from_database(url)
     elif base := os.getenv("DATA_URL"):
         board = _from_url(base)
-    elif (path := Path(os.getenv("DATA_DIR", "data"))).is_dir():
-        board = _from_dir(path)
     else:
-        board = _from_url(DEFAULT_DATA_URL)
+        board = _from_dir(Path(os.getenv("DATA_DIR", DEFAULT_DATA_DIR)))
     for frame, column in (
         (board.articles, "pub_date"),
         (board.daily, "date"),

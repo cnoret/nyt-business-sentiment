@@ -4,7 +4,8 @@ Used by the scheduled GitHub Actions job that feeds the public Streamlit app,
 so the live demo needs no database, object storage or server.
 
 Files written to ``data_dir``:
-- ``articles.parquet``: every scored business article (incrementally grown)
+- ``articles.parquet``: every scored business article (incrementally grown),
+  with its headline and nytimes.com link but without the abstract
 - ``daily.parquet``: daily sentiment index, shares and article counts
 - ``forecast.parquet``: Prophet fit on history plus the forecast horizon
 - ``metadata.json``: refresh time, coverage and model used
@@ -29,6 +30,10 @@ DAILY_FILE = "daily.parquet"
 FORECAST_FILE = "forecast.parquet"
 METADATA_FILE = "metadata.json"
 
+# Columns never written to the published snapshot: abstracts are NYT article
+# text and are only used, transiently, as model input.
+UNPUBLISHED_COLUMNS = ("text", "abstract")
+
 
 def load_articles(data_dir: Path) -> pd.DataFrame:
     path = Path(data_dir) / ARTICLES_FILE
@@ -38,6 +43,7 @@ def load_articles(data_dir: Path) -> pd.DataFrame:
 def merge_articles(existing: pd.DataFrame, new: pd.DataFrame) -> pd.DataFrame:
     """Append newly scored articles, keeping the latest version of each id."""
     merged = pd.concat([existing, new], ignore_index=True) if not existing.empty else new
+    merged = merged.drop(columns=list(UNPUBLISHED_COLUMNS), errors="ignore")
     merged = merged.drop_duplicates(subset="article_id", keep="last")
     return merged.sort_values("pub_date").reset_index(drop=True)
 
@@ -64,7 +70,7 @@ def update_snapshot(
 
     if not new.empty:
         classifier = classifier or sentiment.load_classifier(settings.sentiment_model)
-        new = sentiment.score_articles(new, classifier).drop(columns="text")
+        new = sentiment.score_articles(new, classifier)
     articles = merge_articles(existing, new)
     if articles.empty:
         raise RuntimeError("No articles available: nothing to aggregate.")

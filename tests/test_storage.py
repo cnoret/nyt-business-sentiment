@@ -1,4 +1,4 @@
-"""Integration tests against a real PostgreSQL (skipped without DATABASE_URL)."""
+"""Integration tests against a real PostgreSQL (skipped without TEST_DATABASE_URL)."""
 
 import os
 

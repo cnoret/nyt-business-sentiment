@@ -1,7 +1,7 @@
 """File-based mode: keep a Parquet snapshot of scored articles and forecasts.
 
-Used by the scheduled GitHub Actions job that feeds the public Streamlit app,
-so the live demo needs no database, object storage or server.
+The public Streamlit app reads these files, so it needs no database or object
+storage.
 
 Files written to ``data_dir``:
 - ``articles.parquet``: every scored business article (incrementally grown),
@@ -36,7 +36,7 @@ UNPUBLISHED_COLUMNS = ("text", "abstract")
 
 
 def load_articles(data_dir: Path) -> pd.DataFrame:
-    path = Path(data_dir) / ARTICLES_FILE
+    path = data_dir / ARTICLES_FILE
     return pd.read_parquet(path) if path.exists() else pd.DataFrame()
 
 
@@ -54,10 +54,10 @@ def update_snapshot(
     classifier: sentiment.Classifier | None = None,
     fetch=nyt_api.fetch_archive_month,
     now: datetime | None = None,
-    pause: float = 12.0,
+    pause: float = nyt_api.REQUEST_PAUSE_SECONDS,
 ) -> dict:
     """Fetch ``months``, score unseen articles and rewrite every snapshot file."""
-    data_dir = Path(settings.data_dir)
+    data_dir = settings.data_dir
     data_dir.mkdir(parents=True, exist_ok=True)
     existing = load_articles(data_dir)
     seen = set(existing["article_id"]) if not existing.empty else set()
@@ -84,8 +84,8 @@ def update_snapshot(
 
     metadata = {
         "updated_at": (now or datetime.now(UTC)).isoformat(timespec="seconds"),
-        "n_articles": int(len(articles)),
-        "n_new_articles": int(len(new)),
+        "n_articles": len(articles),
+        "n_new_articles": len(new),
         "first_day": str(daily["date"].min().date()),
         "last_day": str(daily["date"].max().date()),
         "horizon_days": settings.forecast_horizon_days,

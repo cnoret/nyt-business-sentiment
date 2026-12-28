@@ -1,8 +1,7 @@
 """Client for the New York Times Archive API.
 
-The Archive API returns every article published in a given month, which makes
-it the right source for building a daily time series (the Newswire endpoint
-only exposes the latest items).
+The Archive API returns every article published in a given month; the Newswire
+endpoint only exposes the latest items.
 """
 
 from __future__ import annotations
@@ -17,6 +16,9 @@ import requests
 log = logging.getLogger(__name__)
 
 ARCHIVE_URL = "https://api.nytimes.com/svc/archive/v1/{year}/{month}.json"
+
+# The API allows 5 requests per minute (and 500 per day).
+REQUEST_PAUSE_SECONDS = 12.0
 
 ARTICLE_COLUMNS = [
     "article_id",
@@ -50,7 +52,6 @@ def fetch_archive_month(
     for attempt in range(1, retries + 1):
         response = http.get(url, params={"api-key": api_key}, timeout=timeout)
         if response.status_code == 429 and attempt < retries:
-            # The API allows 5 requests per minute and 500 per day: back off and retry.
             time.sleep(backoff * attempt)
             continue
         if response.status_code != 200:
@@ -58,14 +59,13 @@ def fetch_archive_month(
                 f"NYT Archive API returned HTTP {response.status_code} for {year}-{month:02d}"
             )
         return response.json().get("response", {}).get("docs", [])
-    raise NYTAPIError(f"NYT Archive API rate limit hit for {year}-{month:02d}")
 
 
 def fetch_months(
     months: list[tuple[int, int]],
     api_key: str,
     fetch=fetch_archive_month,
-    pause: float = 12.0,
+    pause: float = REQUEST_PAUSE_SECONDS,
 ) -> list[dict]:
     """Fetch several months, pausing between calls to respect the rate limit."""
     docs: list[dict] = []

@@ -10,7 +10,7 @@
 ![Airflow](https://img.shields.io/badge/Apache%20Airflow-3.3-017CEE?logo=apacheairflow&logoColor=white)
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
-**An end-to-end MLOps pipeline that scores every NYT business article with a DistilBERT sentiment model and forecasts a daily sentiment index 30 days ahead: negative articles outnumber positive ones about 4 to 1, for an average index of −0.07.**
+**Scores a year of NYT business articles with a DistilBERT sentiment model and forecasts the daily index 30 days ahead with Prophet: negative articles outnumber positive ones about 4 to 1, for an average index of −0.07.**
 
 **Data:** 3,182 articles · NYT Archive API, Business section · Dec 2025 → Nov 2026 · about 9 articles a day · frozen snapshot (headlines and links only)
 
@@ -130,7 +130,7 @@ tests/               unit, integration and app tests
 
 - The data stops on November 30, 2026. The forecast covers the 30 days after that date and has not been compared with what actually happened.
 - January 2026 returns far fewer business articles (38) than other months (about 290), which leaves a gap in the series.
-- Most headlines are factual, so the model labels about 80% of them neutral and the index moves within a narrow band.
+- Most headlines are factual, so the model labels 80.6% of them neutral and the index moves within a narrow band.
 
 ## License and data
 

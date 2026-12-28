@@ -17,7 +17,7 @@ def _alert_slack(context) -> None:
     webhook = os.getenv("SLACK_WEBHOOK_URL")
     if webhook:
         url = os.getenv("STREAMLIT_APP_URL", "")
-        requests.post(webhook, json={"text": f":warning: Streamlit app is down: {url}"}, timeout=10)
+        requests.post(webhook, json={"text": f"Streamlit app is down: {url}"}, timeout=10)
 
 
 @dag(

@@ -1,4 +1,4 @@
-"""End-to-end steps shared by the Airflow DAG and the command line.
+"""Steps shared by the Airflow DAG and the command line.
 
 Database mode (Airflow, local stack):
     fetch_raw_to_s3 -> score_new_articles -> forecast_and_store

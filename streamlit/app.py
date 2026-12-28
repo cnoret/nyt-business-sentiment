@@ -13,11 +13,16 @@ MIN_WEEKLY_ARTICLES = 20  # below this, a weekly share says more about the gap t
 
 # As in a ledger: red ink for negative, black ink for positive.
 INK = {
-    "light": dict(positive="#1c1f24", negative="#c4202e", band="rgba(28,31,36,0.12)"),
-    "dark": dict(positive="#e8e9eb", negative="#f0616b", band="rgba(232,233,235,0.18)"),
+    "light": dict(positive="#171717", negative="#c4202e", band="rgba(23,23,23,0.12)"),
+    "dark": dict(positive="#ededed", negative="#f0616b", band="rgba(237,237,237,0.18)"),
 }
 
-st.set_page_config(page_title="NYT Business Sentiment", layout="centered")
+st.set_page_config(page_title="NYT Business Sentiment", layout="wide")
+
+TEXT_WIDTH = 720  # pixels, keeps paragraphs under about 80 characters a line
+PAGE_STYLE = """<style>
+[data-testid="stMainBlockContainer"] { max-width: 1184px; padding-top: 4rem; }
+</style>"""
 
 
 @st.cache_data(show_spinner="Loading data…")
@@ -97,7 +102,7 @@ def share_chart(daily: pd.DataFrame) -> go.Figure:
         ticktext=[f"{abs(t):.0%}" for t in ticks],
         range=[-bottom - room, top + room],
     )
-    return _layout(fig, 320)
+    return _layout(fig, 360)
 
 
 def index_chart(daily: pd.DataFrame, forecast: pd.DataFrame) -> go.Figure:
@@ -158,8 +163,8 @@ def index_chart(daily: pd.DataFrame, forecast: pd.DataFrame) -> go.Figure:
             y=future["yhat_upper"].max(),
             yanchor="bottom",
         )
-    fig.update_yaxes(tickformat="+.1f")
-    return _layout(fig, 360)
+    fig.update_yaxes(tickformat="+.1f", labelalias={"+0.0": "0"})
+    return _layout(fig, 260)
 
 
 def intro(articles: pd.DataFrame) -> str:
@@ -222,8 +227,8 @@ def headlines(articles: pd.DataFrame) -> None:
             "pub_date": st.column_config.DatetimeColumn(
                 "Published", format="MMM D, YYYY", width=105
             ),
-            "headline": st.column_config.TextColumn("Headline", width=325),
-            "label": st.column_config.TextColumn("Rating", width=105),
+            "headline": st.column_config.TextColumn("Headline", width=640),
+            "label": st.column_config.TextColumn("Rating", width=120),
             "confidence": st.column_config.NumberColumn(
                 "Confidence",
                 format="percent",
@@ -236,6 +241,7 @@ def headlines(articles: pd.DataFrame) -> None:
 
 
 def main() -> None:
+    st.html(PAGE_STYLE)
     st.title("NYT Business Sentiment")
 
     try:
@@ -245,10 +251,10 @@ def main() -> None:
         st.stop()
 
     daily, forecast, articles = board.daily, board.forecast, board.articles
-    st.markdown(intro(articles))
+    st.markdown(intro(articles), width=TEXT_WIDTH)
     if board.metadata.get("frozen"):
         st.caption(
-            "The Times is closing its public APIs in January 2027, so these figures are final."
+            "The Times is closing its public APIs in January 2027, so these figures are final"
         )
 
     st.header("Negative and positive news by week")
@@ -260,7 +266,7 @@ def main() -> None:
     st.caption(note)
 
     st.header("Average score and 30-day forecast")
-    st.markdown(forecast_text(daily, forecast))
+    st.markdown(forecast_text(daily, forecast), width=TEXT_WIDTH)
     st.plotly_chart(index_chart(daily, forecast), width="stretch", config={"displayModeBar": False})
 
     st.header("Headlines")
@@ -281,7 +287,8 @@ been compared with what happened next.
 
 The code is on [GitHub](https://github.com/cnoret/nyt-business-sentiment). Headlines belong to
 The New York Times.
-"""
+""",
+        width=TEXT_WIDTH,
     )
 
 

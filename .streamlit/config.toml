@@ -1,19 +1,26 @@
 [theme]
-font = "'Libre Franklin':https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&display=swap, sans-serif"
-headingFontSizes = ["2.5rem", "1.5rem", "1.25rem"]
-headingFontWeights = [700, 600, 600]
-baseRadius = "small"
+font = "'Libre Franklin':https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600&display=swap, sans-serif"
+headingFontSizes = ["2.25rem", "1.5rem", "1.25rem"]
+headingFontWeights = [500, 500, 500]
+baseRadius = "8px"
 
-# Red ink for negative news, black ink for positive (see INK in streamlit/app.py).
+# Neutral surfaces: the only color on the page is the red of negative news
+# (see INK in streamlit/app.py).
 [theme.light]
-primaryColor = "#1c1f24"
-textColor = "#1c1f24"
-linkColor = "#1c1f24"
+primaryColor = "#171717"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f4f4f5"
+textColor = "#171717"
+linkColor = "#171717"
+grayTextColor = "#666666"
 
 [theme.dark]
-primaryColor = "#e8e9eb"
-textColor = "#e8e9eb"
-linkColor = "#e8e9eb"
+primaryColor = "#ededed"
+backgroundColor = "#141415"
+secondaryBackgroundColor = "#232325"
+textColor = "#ededed"
+linkColor = "#ededed"
+grayTextColor = "#a1a1a6"
 
 [server]
 headless = true

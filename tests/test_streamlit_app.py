@@ -42,13 +42,25 @@ def test_dashboard_renders(monkeypatch, snapshot_dir):
     monkeypatch.setenv("DATA_DIR", str(snapshot_dir))
     app = AppTest.from_file(str(APP), default_timeout=60).run()
     assert not app.exception
-    assert app.title[0].value == "📰 NYT Business Sentiment"
-    assert len(app.metric) == 4
-    assert "120 articles" in app.markdown[0].value
+    assert app.title[0].value == "NYT Business Sentiment"
+    assert "120 New York Times business articles" in app.markdown[0].value
 
     app.text_input[0].input("rally").run()
     assert not app.exception
-    assert app.caption[-2].value.startswith("20 articles")  # default range: last 30 days
+    assert app.caption[-1].value == "40 articles"
+
+    app.text_input[0].input("no such headline").run()
+    assert not app.exception
+    assert any("No headline matches" in block.value for block in app.markdown)
+
+
+def test_dashboard_survives_a_half_picked_date_range(monkeypatch):
+    """The date picker reruns the app as soon as the first date is clicked."""
+    for name in ("DATABASE_URL", "DATA_URL", "DATA_DIR"):
+        monkeypatch.delenv(name, raising=False)
+    app = AppTest.from_file(str(APP), default_timeout=60).run()
+    app.date_input[0].set_value((app.date_input[0].value[0],)).run()
+    assert not app.exception
 
 
 def test_dashboard_shows_error_without_data(monkeypatch, tmp_path):
@@ -64,5 +76,5 @@ def test_dashboard_reads_the_frozen_snapshot_offline(monkeypatch):
         monkeypatch.delenv(name, raising=False)
     app = AppTest.from_file(str(APP), default_timeout=60).run()
     assert not app.exception
-    assert "source: frozen snapshot" in app.markdown[0].value
-    assert app.text_input[0].label == "Keyword in headline"
+    assert "figures are final" in app.caption[0].value
+    assert app.text_input[0].label == "Word in headline"

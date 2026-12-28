@@ -1,5 +1,19 @@
 [theme]
-primaryColor = "#2a78d6"
+font = "'Libre Franklin':https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;700&display=swap, sans-serif"
+headingFontSizes = ["2.5rem", "1.5rem", "1.25rem"]
+headingFontWeights = [700, 600, 600]
+baseRadius = "small"
+
+# Red ink for negative news, black ink for positive (see INK in streamlit/app.py).
+[theme.light]
+primaryColor = "#1c1f24"
+textColor = "#1c1f24"
+linkColor = "#1c1f24"
+
+[theme.dark]
+primaryColor = "#e8e9eb"
+textColor = "#e8e9eb"
+linkColor = "#e8e9eb"
 
 [server]
 headless = true

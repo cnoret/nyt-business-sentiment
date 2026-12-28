@@ -8,11 +8,16 @@ from data_source import load_dashboard
 
 import streamlit as st
 
-POSITIVE = "#2a78d6"  # blue pole of the diverging pair
-NEGATIVE = "#e34948"  # red pole
 LABELS = ["Very Negative", "Negative", "Neutral", "Positive", "Very Positive"]
+MIN_WEEKLY_ARTICLES = 20  # below this, a weekly share says more about the gap than the news
 
-st.set_page_config(page_title="NYT Business Sentiment", page_icon="📰", layout="wide")
+# As in a ledger: red ink for negative, black ink for positive.
+INK = {
+    "light": dict(positive="#1c1f24", negative="#c4202e", band="rgba(28,31,36,0.12)"),
+    "dark": dict(positive="#e8e9eb", negative="#f0616b", band="rgba(232,233,235,0.18)"),
+}
+
+st.set_page_config(page_title="NYT Business Sentiment", layout="centered")
 
 
 @st.cache_data(show_spinner="Loading data…")
@@ -20,20 +25,79 @@ def get_data():
     return load_dashboard()
 
 
-def _layout(fig: go.Figure, y_title: str) -> go.Figure:
+def _ink() -> dict:
+    return INK["dark" if st.context.theme.type == "dark" else "light"]
+
+
+def _long_date(day) -> str:
+    return f"{day:%B} {day.day}, {day.year}"
+
+
+def _layout(fig: go.Figure, height: int) -> go.Figure:
     fig.update_layout(
-        height=380,
+        height=height,
         margin=dict(l=0, r=0, t=10, b=0),
         hovermode="x unified",
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
-        yaxis_title=y_title,
-        xaxis_title=None,
+        showlegend=False,
     )
     fig.update_yaxes(
-        gridcolor="rgba(128,128,128,0.15)", zeroline=True, zerolinecolor="rgba(128,128,128,0.5)"
+        gridcolor="rgba(128,128,128,0.15)", zeroline=True, zerolinecolor="rgba(128,128,128,0.6)"
     )
     fig.update_xaxes(showgrid=False)
     return fig
+
+
+def _weekly_shares(daily: pd.DataFrame) -> pd.DataFrame:
+    """Share of positive and negative articles per week, indexed by its Monday."""
+    frame = daily.set_index("date")
+    counts = frame[["share_positive", "share_negative"]].mul(frame["n_articles"], axis=0)
+    weekly = (
+        counts.assign(n=frame["n_articles"]).resample("W-MON", closed="left", label="left").sum()
+    )
+    weekly = weekly.loc[weekly["n"] >= MIN_WEEKLY_ARTICLES]
+    return weekly[["share_positive", "share_negative"]].div(weekly["n"], axis=0)
+
+
+def share_chart(daily: pd.DataFrame) -> go.Figure:
+    weekly = _weekly_shares(daily)
+    ink = _ink()
+    fig = go.Figure()
+    for name, sign in (("positive", 1), ("negative", -1)):
+        share = weekly[f"share_{name}"]
+        fig.add_trace(
+            go.Bar(
+                x=weekly.index,
+                y=sign * share,
+                name=name.capitalize(),
+                marker_color=ink[name],
+                customdata=share,
+                hovertemplate="%{customdata:.0%}",
+            )
+        )
+        fig.add_annotation(
+            text=name.capitalize(),
+            font=dict(color=ink[name], size=14),
+            showarrow=False,
+            xref="paper",
+            x=0,
+            xanchor="left",
+            yref="paper",
+            y=1 if sign > 0 else 0,
+        )
+    fig.update_layout(barmode="relative", bargap=0.2)
+    fig.update_xaxes(hoverformat="Week of %b %-d, %Y")
+    # Both directions are shares, so neither side of the axis carries a minus sign.
+    limit = max(weekly.max().max(), 0.1) if len(weekly) else 0.1
+    step = 0.1 if limit <= 0.5 else 0.25
+    ticks = [i * step for i in range(-int(limit / step) - 1, int(limit / step) + 2)]
+    room = 0.04  # keeps the "Positive" and "Negative" labels clear of the bars
+    top, bottom = (weekly.max() if len(weekly) else pd.Series([limit, limit])).tolist()
+    fig.update_yaxes(
+        tickvals=ticks,
+        ticktext=[f"{abs(t):.0%}" for t in ticks],
+        range=[-bottom - room, top + room],
+    )
+    return _layout(fig, 320)
 
 
 def index_chart(daily: pd.DataFrame, forecast: pd.DataFrame) -> go.Figure:
@@ -42,15 +106,16 @@ def index_chart(daily: pd.DataFrame, forecast: pd.DataFrame) -> go.Figure:
     calendar = daily.set_index("date")["sentiment_index"].asfreq("D")
     smooth = calendar.rolling(7, min_periods=3).mean()
     future = forecast.loc[forecast["is_forecast"]]
+    ink = _ink()
     fig = go.Figure()
     fig.add_trace(
         go.Scatter(
             x=daily["date"],
             y=daily["sentiment_index"],
             mode="markers",
-            name="Daily index",
-            marker=dict(size=5, color=POSITIVE, opacity=0.25),
-            hovertemplate="%{y:.2f}",
+            name="Day",
+            marker=dict(size=5, color=ink["positive"], opacity=0.2),
+            hovertemplate="%{y:+.2f}",
         )
     )
     fig.add_trace(
@@ -59,140 +124,94 @@ def index_chart(daily: pd.DataFrame, forecast: pd.DataFrame) -> go.Figure:
             y=smooth.values,
             mode="lines",
             name="7-day average",
-            line=dict(width=2, color=POSITIVE),
-            hovertemplate="%{y:.2f}",
+            line=dict(width=2, color=ink["positive"]),
+            hovertemplate="%{y:+.2f}",
         )
     )
-    fig.add_trace(
-        go.Scatter(
-            x=pd.concat([future["ds"], future["ds"][::-1]]),
-            y=pd.concat([future["yhat_upper"], future["yhat_lower"][::-1]]),
-            fill="toself",
-            fillcolor="rgba(42,120,214,0.15)",
-            line=dict(width=0),
-            name="Forecast interval (80%)",
-            hoverinfo="skip",
+    if len(future):
+        fig.add_trace(
+            go.Scatter(
+                x=pd.concat([future["ds"], future["ds"][::-1]]),
+                y=pd.concat([future["yhat_upper"], future["yhat_lower"][::-1]]),
+                fill="toself",
+                fillcolor=ink["band"],
+                line=dict(width=0),
+                hoverinfo="skip",
+            )
         )
-    )
-    fig.add_trace(
-        go.Scatter(
-            x=future["ds"],
-            y=future["yhat"],
-            mode="lines",
-            name="Forecast",
-            line=dict(width=2, color=POSITIVE, dash="dash"),
-            hovertemplate="%{y:.2f}",
+        fig.add_trace(
+            go.Scatter(
+                x=future["ds"],
+                y=future["yhat"],
+                mode="lines",
+                name="Forecast",
+                line=dict(width=2, color=ink["positive"], dash="dot"),
+                hovertemplate="%{y:+.2f}",
+            )
         )
-    )
-    fig.update_yaxes(tickformat="+.2f")
-    return _layout(fig, "Sentiment index (−1 to +1)")
-
-
-def share_chart(daily: pd.DataFrame) -> go.Figure:
-    weekly = _weekly_shares(daily)
-    fig = go.Figure()
-    fig.add_trace(
-        go.Bar(
-            x=weekly.index,
-            y=weekly["share_positive"],
-            name="Positive",
-            marker_color=POSITIVE,
-            hovertemplate="%{y:.0%}",
+        fig.add_annotation(
+            text="Forecast",
+            font=dict(color=ink["positive"], size=14),
+            showarrow=False,
+            x=future["ds"].iloc[-1],
+            xanchor="right",
+            y=future["yhat_upper"].max(),
+            yanchor="bottom",
         )
-    )
-    fig.add_trace(
-        go.Bar(
-            x=weekly.index,
-            y=-weekly["share_negative"],
-            name="Negative",
-            marker_color=NEGATIVE,
-            customdata=weekly["share_negative"],
-            hovertemplate="%{customdata:.0%}",
-        )
-    )
-    fig.update_layout(barmode="relative", bargap=0.15)
-    fig.update_yaxes(tickformat=".0%")
-    return _layout(fig, "Share of articles per week")
+    fig.update_yaxes(tickformat="+.1f")
+    return _layout(fig, 360)
 
 
-def _weekly_shares(daily: pd.DataFrame) -> pd.DataFrame:
-    frame = daily.set_index("date")
-    weighted = frame[["share_positive", "share_negative"]].mul(frame["n_articles"], axis=0)
-    totals = weighted.assign(n=frame["n_articles"]).resample("W").sum()
-    return totals[["share_positive", "share_negative"]].div(totals["n"].clip(lower=1), axis=0)
-
-
-def main() -> None:
-    st.title("📰 NYT Business Sentiment")
-    st.caption(
-        "Daily sentiment of New York Times business coverage, scored with a multilingual "
-        "DistilBERT model and forecast 30 days ahead with Prophet."
-    )
-    st.info(
-        "The New York Times is shutting down its public APIs (access ends in January "
-        "2027), so this app shows a frozen snapshot of the last collection and is no "
-        "longer updated.",
-        icon="🗄️",
+def intro(articles: pd.DataFrame) -> str:
+    """Opening paragraph; every figure comes from the loaded articles."""
+    negative = int(articles["label"].isin(LABELS[:2]).sum())
+    positive = int(articles["label"].isin(LABELS[3:]).sum())
+    first, last = articles["pub_date"].min(), articles["pub_date"].max()
+    return (
+        f"This page covers {len(articles):,} New York Times business articles published "
+        f"between {_long_date(first)} and {_long_date(last)}. A language model rated "
+        f"**{negative:,} of them negative** and **{positive:,} positive**. "
+        f"The other {len(articles) - negative - positive:,} came out neutral."
     )
 
-    try:
-        board = get_data()
-    except Exception as exc:  # noqa: BLE001 - show a readable message instead of a trace
-        st.error(f"Could not load the data ({exc}).")
-        st.stop()
 
-    daily, forecast, articles, meta = board.daily, board.forecast, board.articles, board.metadata
-    updated = pd.to_datetime(meta.get("updated_at")) if meta.get("updated_at") else None
-    st.markdown(
-        f"**{len(articles):,} articles** · {meta.get('first_day')} → {meta.get('last_day')}"
-        + (f" · collected {updated:%b %d, %Y}" if updated is not None else "")
-        + f" · source: {board.source}"
+def forecast_text(daily: pd.DataFrame, forecast: pd.DataFrame) -> str:
+    text = (
+        "Each article scores from −1 (very negative) to +1 (very positive). Dots are the "
+        "average for one day, the line is the average over 7 days."
     )
-
-    last = daily["date"].max()
-    recent = daily.loc[daily["date"] > last - pd.Timedelta(days=7), "sentiment_index"].mean()
-    before = daily.loc[
-        (daily["date"] <= last - pd.Timedelta(days=7))
-        & (daily["date"] > last - pd.Timedelta(days=14)),
-        "sentiment_index",
-    ].mean()
     future = forecast.loc[forecast["is_forecast"]]
-    month = daily.loc[daily["date"] > last - pd.Timedelta(days=30)]
-    share_pos = (month["share_positive"] * month["n_articles"]).sum() / month["n_articles"].sum()
+    if len(future):
+        text += (
+            f" Prophet puts the {len(future)} days after the data ends at "
+            f"{future['yhat'].mean():+.2f} on average, against "
+            f"{daily['sentiment_index'].mean():+.2f} for the days observed. The shaded band "
+            "is its 80% interval."
+        )
+    return text.replace("-0.", "−0.")
 
-    c1, c2, c3, c4 = st.columns(4)
-    c1.metric(
-        "Sentiment, last 7 days",
-        f"{recent:+.2f}",
-        None if pd.isna(before) else f"{recent - before:+.2f} vs prior week",
-    )
-    c2.metric("Forecast in 30 days", f"{future['yhat'].iloc[-1]:+.2f}" if len(future) else "–")
-    c3.metric("Positive articles, last 30 days", f"{share_pos:.0%}")
-    c4.metric("Articles per day", f"{daily['n_articles'].tail(30).mean():.0f}")
 
-    st.subheader("Sentiment index and forecast")
-    st.plotly_chart(index_chart(daily, forecast), width="stretch")
+def headlines(articles: pd.DataFrame) -> None:
+    first, last = articles["pub_date"].min().date(), articles["pub_date"].max().date()
+    left, mid, right = st.columns([3, 3, 4])
+    query = left.text_input("Word in headline", placeholder="tariffs")
+    labels = mid.multiselect("Rating", LABELS, placeholder="Any")
+    dates = right.date_input("Published", (first, last), min_value=first, max_value=last)
 
-    st.subheader("Positive vs negative coverage")
-    st.plotly_chart(share_chart(daily), width="stretch")
-
-    st.subheader("Explore the articles")
-    left, mid, right = st.columns([2, 2, 3])
-    start, end = left.date_input(
-        "Date range",
-        (max(articles["pub_date"].min(), last - pd.Timedelta(days=30)).date(), last.date()),
-        min_value=articles["pub_date"].min().date(),
-        max_value=last.date(),
-    )
-    labels = mid.multiselect("Sentiment", LABELS, default=LABELS)
-    query = right.text_input("Keyword in headline")
-
-    view = articles.loc[
-        articles["pub_date"].dt.date.between(start, end) & articles["label"].isin(labels)
-    ]
+    view = articles
     if query:
-        headlines = view["headline"].fillna("")
-        view = view.loc[headlines.str.contains(query, case=False, regex=False)]
+        view = view.loc[view["headline"].fillna("").str.contains(query, case=False, regex=False)]
+    if labels:
+        view = view.loc[view["label"].isin(labels)]
+    # The picker returns a single date until the end of the range is chosen.
+    if len(dates) == 2:
+        view = view.loc[view["pub_date"].dt.date.between(*dates)]
+
+    if view.empty:
+        st.write("No headline matches. Try another word or a wider date range.")
+        return
+    st.caption(f"{len(view):,} {'article' if len(view) == 1 else 'articles'}")
+    view = view.assign(confidence=view["confidence"].round(2))
     st.dataframe(
         view.sort_values("pub_date", ascending=False)[
             ["pub_date", "headline", "label", "confidence", "web_url"]
@@ -200,34 +219,69 @@ def main() -> None:
         hide_index=True,
         width="stretch",
         column_config={
-            "pub_date": st.column_config.DatetimeColumn("Published", format="MMM D, YYYY"),
-            "headline": st.column_config.TextColumn("Headline", width="large"),
-            "label": "Sentiment",
-            "confidence": st.column_config.ProgressColumn(
-                "Confidence", min_value=0.0, max_value=1.0, format="%.2f"
+            "pub_date": st.column_config.DatetimeColumn(
+                "Published", format="MMM D, YYYY", width=105
             ),
-            "web_url": st.column_config.LinkColumn("Link", display_text="Read"),
+            "headline": st.column_config.TextColumn("Headline", width=325),
+            "label": st.column_config.TextColumn("Rating", width=105),
+            "confidence": st.column_config.NumberColumn(
+                "Confidence",
+                format="percent",
+                width=95,
+                help="Probability the model gave to this rating.",
+            ),
+            "web_url": st.column_config.LinkColumn("Article", display_text="Open", width=60),
         },
     )
-    st.caption(f"{len(view):,} articles match the filters.")
 
-    with st.expander("How it works"):
-        st.markdown(
-            """
-- **Ingestion**: the NYT Archive API returns every article of a month; business
-  sections are kept.
-- **Sentiment**: `tabularisai/multilingual-sentiment-analysis` labelled each
-  headline + abstract at collection time on a five-point scale, mapped to
-  −1, −0.5, 0, +0.5, +1. Only headlines and links are kept in the snapshot.
-- **Index**: the daily index is the mean polarity of the day's articles.
-- **Forecast**: Prophet with weekly seasonality, 30 days ahead, 80% interval.
-- **Orchestration**: Airflow in the local stack; a weekly GitHub Actions job
-  refreshed this public snapshot until the NYT closed its APIs.
-"""
+
+def main() -> None:
+    st.title("NYT Business Sentiment")
+
+    try:
+        board = get_data()
+    except Exception as exc:  # noqa: BLE001 - show a readable message instead of a trace
+        st.error(f"Could not load the data ({exc}).")
+        st.stop()
+
+    daily, forecast, articles = board.daily, board.forecast, board.articles
+    st.markdown(intro(articles))
+    if board.metadata.get("frozen"):
+        st.caption(
+            "The Times is closing its public APIs in January 2027, so these figures are final."
         )
-    st.caption(
-        "Data: The New York Times Archive API (closed by the NYT) · "
-        "[Source code](https://github.com/cnoret/nyt-business-sentiment)"
+
+    st.header("Negative and positive news by week")
+    st.markdown("Share of each week's articles. Neutral articles make up the rest.")
+    st.plotly_chart(share_chart(daily), width="stretch", config={"displayModeBar": False})
+    note = f"Weeks with fewer than {MIN_WEEKLY_ARTICLES} articles are left out."
+    if board.metadata.get("frozen"):
+        note += " The NYT archive returned almost none for the second half of January 2026."
+    st.caption(note)
+
+    st.header("Average score and 30-day forecast")
+    st.markdown(forecast_text(daily, forecast))
+    st.plotly_chart(index_chart(daily, forecast), width="stretch", config={"displayModeBar": False})
+
+    st.header("Headlines")
+    headlines(articles)
+
+    st.header("Method")
+    st.markdown(
+        """
+The articles come from the Business section of the NYT Archive API. A multilingual DistilBERT
+model
+([tabularisai/multilingual-sentiment-analysis](https://huggingface.co/tabularisai/multilingual-sentiment-analysis))
+read each headline and abstract and picked one of five ratings, scored −1, −0.5, 0, +0.5 and +1.
+Prophet then fitted the daily averages, with a weekly cycle, to produce the forecast.
+
+The ratings have not been checked by hand. Most business headlines state facts, so the model
+calls most of them neutral and the average moves within a narrow range. The forecast has not
+been compared with what happened next.
+
+The code is on [GitHub](https://github.com/cnoret/nyt-business-sentiment). Headlines belong to
+The New York Times.
+"""
     )
 
 

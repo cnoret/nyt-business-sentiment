@@ -2,8 +2,7 @@
 
 Every external service (database, object storage, MLflow) is optional and
 addressed by URL, so the same code runs against the local docker compose
-stack, a cloud provider, or nothing at all (file-only mode used by the
-scheduled GitHub Actions job).
+stack, a cloud provider, or nothing at all (the file-only ``snapshot`` command).
 """
 
 from __future__ import annotations
@@ -16,8 +15,7 @@ DEFAULT_MODEL = "tabularisai/multilingual-sentiment-analysis"
 
 
 def _env(name: str, default: str | None = None) -> str | None:
-    value = os.getenv(name, default)
-    return value if value not in ("", None) else default
+    return os.getenv(name) or default
 
 
 @dataclass(frozen=True)

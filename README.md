@@ -1,7 +1,7 @@
 # NYT Business Sentiment: forecasting the tone of New York Times business news
 
 > [!WARNING]
-> **The New York Times is shutting down its public APIs, a decision outside the author's control.** NYT no longer accepts new API registrations and existing keys stop working from January 4, 2027. The data was therefore collected one last time on December 20, 2026 and frozen in this repository: the live app runs fully offline on that snapshot and is no longer updated. The ingestion code is kept for reference but cannot fetch new articles.
+> **The New York Times is shutting down its public APIs, a decision outside the author's control.** New registrations are closed and existing keys stop working from January 4, 2027. The data was collected one last time on December 20, 2026 and frozen in this repository. The live app runs offline on that snapshot and is no longer updated; the ingestion code is kept for reference.
 
 [![Live App](https://img.shields.io/badge/Live%20App-Streamlit-FF4B4B?logo=streamlit&logoColor=white)](https://nyt-business-sentiment.streamlit.app)
 [![Tests](https://github.com/cnoret/nyt-business-sentiment/actions/workflows/tests.yml/badge.svg)](https://github.com/cnoret/nyt-business-sentiment/actions/workflows/tests.yml)
@@ -22,12 +22,10 @@
 
 | | |
 |---|---|
-| **Sentiment mix** | 80.5% neutral, 15.5% negative, 3.9% positive |
-| **Average index** | −0.07 on a −1 to +1 scale: business coverage leans slightly pessimistic |
+| **Sentiment mix** | 80.6% neutral, 15.5% negative, 4.0% positive |
+| **Average index** | −0.07 on a −1 to +1 scale, slightly negative |
 | **Lowest months** | October 2026 (−0.10) and July 2026 (−0.09) |
 | **Forecast** | Prophet with weekly seasonality, 30 days ahead with an 80% interval |
-
-Figures from the final, frozen snapshot (December 1, 2025 to November 30, 2026).
 
 ## How it works
 
@@ -56,14 +54,14 @@ flowchart TB
     end
 ```
 
-1. **Ingestion.** The [Archive API](https://developer.nytimes.com/docs/archive-product/1/overview) returns every article of a month; only the Business section is kept, and requests are paced to respect the 5-per-minute limit.
-2. **Sentiment.** [`tabularisai/multilingual-sentiment-analysis`](https://huggingface.co/tabularisai/multilingual-sentiment-analysis) labels each headline and abstract on a five-point scale, mapped to −1, −0.5, 0, +0.5 and +1. Abstracts are only used as model input at collection time and are not kept in the published snapshot.
+1. **Ingestion.** The [Archive API](https://developer.nytimes.com/docs/archive-product/1/overview) returns every article of a month. Only the Business section is kept, and requests are paced to stay within the 5-per-minute limit.
+2. **Sentiment.** [`tabularisai/multilingual-sentiment-analysis`](https://huggingface.co/tabularisai/multilingual-sentiment-analysis) labels each headline and abstract on a five-point scale, mapped to −1, −0.5, 0, +0.5 and +1. Abstracts are not kept in the published snapshot.
 3. **Index.** The daily index is the mean polarity of the day's articles, alongside the share of positive and negative articles.
 4. **Forecast.** Prophet is refit on the full history at every run.
 
-All steps live in one tested package, `src/nyt_sentiment`, shared by two orchestrators:
+All steps live in one package, `src/nyt_sentiment`, run in two ways:
 
-- **Online**, a weekly GitHub Actions job ran `nyt-sentiment snapshot`, scored only the new articles and published Parquet files read by the Streamlit app. Since the API shutdown, the job only runs by hand (`refresh-data.yml`, legacy) and the final snapshot is committed in [`data/`](data): the demo needs no server, database, secret or network access.
+- **Online**, a weekly GitHub Actions job ran `nyt-sentiment snapshot`, scored only the new articles and published Parquet files read by the Streamlit app. The schedule is now off (`refresh-data.yml` can still be started by hand) and the final snapshot is committed in [`data/`](data), so the demo needs no database, API key or network access.
 - **Locally**, an Airflow DAG (`fetch_raw_articles → score_new_articles → forecast_sentiment`) stores raw payloads in S3-compatible storage, upserts articles into PostgreSQL and tracks every forecast run in MLflow.
 
 ## Run it locally
@@ -75,7 +73,7 @@ pip install -r streamlit/requirements.txt
 streamlit run streamlit/app.py   # reads ./data
 ```
 
-The full stack below needs Docker with about 4 GB of memory and an NYT API key with the Archive API enabled. NYT no longer issues keys and existing ones stop working from January 4, 2027, so this part is kept for reference.
+The full stack needs Docker with about 4 GB of memory, and a working NYT API key to fetch articles.
 
 ```bash
 cp .env.example .env          # add your NYT_API_KEY
@@ -91,7 +89,7 @@ docker compose up -d --build
 
 Unpause and trigger `nyt_sentiment_pipeline` in Airflow, with `lookback_months` set to 12 for a first backfill. The first run downloads the sentiment model (about 500 MB).
 
-Without Docker, the file-based mode rebuilt the snapshot (same API key requirement):
+The snapshot was built without Docker, using the command line (same API key requirement):
 
 ```bash
 pip install torch --index-url https://download.pytorch.org/whl/cpu
@@ -123,16 +121,16 @@ tests/               unit, integration and app tests
 
 ## Design notes
 
-- **Archive API rather than Newswire.** The first version read the Newswire endpoint, which only returns the latest items: not enough to build a daily time series.
-- **GitHub Actions rather than Jenkins.** The first version, a bootcamp project, ran CI on a self-hosted Jenkins server. GitHub Actions covered both CI and the scheduled refresh with nothing to host, so Jenkins was removed.
-- **RustFS rather than MinIO.** MinIO no longer publishes community images on Docker Hub; RustFS is a drop-in S3-compatible alternative for local use.
-- **Idempotent runs.** Articles are upserted by id and each run replaces the stored forecast, so re-running a DAG never duplicates data.
+- The first version, a bootcamp project, read the Newswire endpoint, which only returns the latest items. A daily time series needs history, hence the Archive API.
+- That version also ran CI on a self-hosted Jenkins server. GitHub Actions covered both CI and the weekly refresh with nothing to host, so Jenkins was removed.
+- The local stack uses RustFS for S3 storage because MinIO no longer publishes community images on Docker Hub.
+- Articles are upserted by id and each run replaces the stored forecast, so re-running a DAG does not duplicate data.
 
 ## Limitations
 
-- The NYT is shutting down its public APIs, so the data stops on November 30, 2026 and the forecast covers the 30 days after that date; it is not compared with what actually happened.
+- The data stops on November 30, 2026. The forecast covers the 30 days after that date and has not been compared with what actually happened.
 - January 2026 returns far fewer business articles (38) than other months (about 290), which leaves a gap in the series.
-- Most headlines are factual, so the model labels 80% of them neutral and the index moves within a narrow band.
+- Most headlines are factual, so the model labels about 80% of them neutral and the index moves within a narrow band.
 
 ## License and data
 

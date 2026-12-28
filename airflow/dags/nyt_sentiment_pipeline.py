@@ -2,10 +2,9 @@
 
 fetch_raw_articles -> score_new_articles -> forecast_sentiment
 
-Raw API payloads land in S3-compatible storage (MinIO locally), scored
+Raw API payloads land in S3-compatible storage (RustFS locally), scored
 articles and the forecast in PostgreSQL, and every forecast run is tracked in
-MLflow. All logic lives in the ``nyt_sentiment`` package; this file only wires
-the steps together.
+MLflow. The steps themselves live in the ``nyt_sentiment`` package.
 """
 
 from __future__ import annotations

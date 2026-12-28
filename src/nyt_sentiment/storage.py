@@ -129,15 +129,14 @@ def ensure_bucket(client, bucket: str) -> None:
         client.create_bucket(Bucket=bucket)
 
 
-def upload_json(client, bucket: str, key: str, payload: list | dict) -> str:
-    """Store a raw API payload in object storage and return its URI."""
+def upload_json(client, bucket: str, key: str, payload: list | dict) -> None:
+    """Store a raw API payload in object storage."""
     client.put_object(
         Bucket=bucket,
         Key=key,
         Body=json.dumps(payload).encode("utf-8"),
         ContentType="application/json",
     )
-    return f"s3://{bucket}/{key}"
 
 
 def log_forecast_run(

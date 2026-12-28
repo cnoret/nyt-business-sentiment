@@ -3,9 +3,8 @@
 Database mode (Airflow, local stack):
     fetch_raw_to_s3 -> score_new_articles -> forecast_and_store
 
-Each step reads its inputs from durable storage (object storage or
-PostgreSQL) rather than from local temporary files, so tasks can run on
-different workers and be retried independently.
+Each step reads its inputs from object storage or PostgreSQL, so tasks can run
+on different workers and be retried independently.
 """
 
 from __future__ import annotations
@@ -28,7 +27,7 @@ def fetch_raw_to_s3(settings: Settings, months: list[tuple[int, int]]) -> list[s
     keys = []
     for index, (year, month) in enumerate(months):
         if index:
-            time.sleep(12)  # NYT allows 5 requests per minute
+            time.sleep(nyt_api.REQUEST_PAUSE_SECONDS)
         docs = nyt_api.fetch_archive_month(year, month, settings.nyt_api_key)
         key = f"raw/archive/{year}-{month:02d}.json"
         storage.upload_json(client, settings.s3_bucket, key, docs)
